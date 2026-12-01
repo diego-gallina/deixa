@@ -22,6 +22,13 @@ class CanalCaptura:
 _estado = threading.Lock()
 _ativo = None
 _pausado = threading.Event()
+_vocabulario = ""
+
+
+def definir_vocabulario(texto):
+    global _vocabulario
+    with _estado:
+        _vocabulario = " ".join(texto.split())[:180]
 
 
 def definir_pausa(pausar):
@@ -93,7 +100,59 @@ def _separar(canal, origens):
         canal.trechos.put(("erro", erro))
 
 
-def acompanhar(eventos, encerrar):
+def transcrever_voz(modelo, voz, vocabulario=""):
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+
+    # Silero confirma a presença de voz. O Whisper recebe o bloco original
+    # para ouvir também as sílabas fracas que o detector pode ter ignorado.
+    opcoes_vad = VadOptions(threshold=0.42, min_speech_duration_ms=80,
+                            min_silence_duration_ms=600, speech_pad_ms=320)
+    if not len(voz) or not get_speech_timestamps(voz, opcoes_vad):
+        return ""
+    duracao = len(voz) / 16000
+    # Mantém o vocabulário curto para reservar contexto para a fala.
+    termos = " ".join(vocabulario.split())
+    if len(termos) > 300:
+        termos = termos[:301].rsplit(" ", 1)[0][:300]
+    opcoes = {"hotwords": termos} if termos else {}
+    segmentos, _ = modelo.transcribe(
+        voz, language="pt", beam_size=3, temperature=0, without_timestamps=True,
+        condition_on_previous_text=False, vad_filter=False,
+        max_new_tokens=min(208, 32 + math.ceil(duracao * 16)),
+        # O Whisper descarta a hipótese quando há simultaneamente indício de
+        # silêncio e baixa confiança na sequência de palavras.
+        no_speech_threshold=0.55, log_prob_threshold=-0.9, **opcoes,
+    )
+    falas = []
+    for segmento in segmentos:
+        # Laços do decoder podem ter alta confiança mesmo repetindo dezenas
+        # de tokens por segundo. Exija também forte redundância no texto.
+        if (len(segmento.tokens) > max(32, duracao * 12)
+                and segmento.compression_ratio > 3):
+            continue
+        falas.append(segmento.text.strip())
+    return " ".join(falas).strip()
+
+
+def carregar_modelo(perfil, eventos):
+    from faster_whisper import WhisperModel
+
+    if perfil == "precisa":
+        eventos.put(("status", "Carregando Whisper Large V3 Turbo. Na primeira abertura, o download é de cerca de 1,6 GB…"))
+        try:
+            return WhisperModel("large-v3-turbo", device="cpu", compute_type="int8"), "Whisper Large V3 Turbo"
+        except Exception as erro:
+            # Uma instalação anterior pode continuar funcionando offline com o Small em cache.
+            try:
+                leve = WhisperModel("small", device="cpu", compute_type="int8", local_files_only=True)
+            except Exception:
+                raise RuntimeError(f"Whisper Precisa indisponível: {erro}. Confira a conexão ou selecione Leve e reabra.") from erro
+            return leve, "Whisper Small · Precisa indisponível nesta sessão"
+    eventos.put(("status", "Carregando Whisper Small…"))
+    return WhisperModel("small", device="cpu", compute_type="int8"), "Whisper Small"
+
+
+def acompanhar(eventos, encerrar, perfil="precisa"):
     global _ativo
     canal = CanalCaptura()
 
@@ -118,10 +177,7 @@ def acompanhar(eventos, encerrar):
     try:
         import numpy as np
         import pyaudiowpatch as pa
-        from faster_whisper import WhisperModel
-
-        eventos.put(("status", "Carregando Whisper…"))
-        modelo = WhisperModel("small", device="cpu", compute_type="int8")
+        modelo, nome_modelo = carregar_modelo(perfil, eventos)
         with ExitStack() as recursos:
             audio = pa.PyAudio()
             recursos.callback(audio.terminate)
@@ -153,7 +209,8 @@ def acompanhar(eventos, encerrar):
                             fluxo.stop_stream()
                     ouvindo = deve_ouvir
                     if ouvindo:
-                        eventos.put(("status", "Ouvindo " + " e ".join(d["name"] for d in dispositivos.values())))
+                        nomes = " e ".join(d["name"] for d in dispositivos.values())
+                        eventos.put(("status", f"Ouvindo {nomes} · {nome_modelo}"))
                 if canal.perdeu_audio.is_set():
                     canal.perdeu_audio.clear()
                     eventos.put(("status", "Houve perda de áudio. A captura continua."))
@@ -171,10 +228,9 @@ def acompanhar(eventos, encerrar):
                 _, origem, trecho = item
                 canal.vagas_voz.release()
                 voz = np.frombuffer(trecho, dtype="<i2").astype(np.float32) / 32768
-                segmentos, _ = modelo.transcribe(voz, language="pt", beam_size=3,
-                                                 temperature=0, without_timestamps=True,
-                                                 condition_on_previous_text=False)
-                fala = " ".join(s.text.strip() for s in segmentos).strip()
+                with _estado:
+                    vocabulario = _vocabulario
+                fala = transcrever_voz(modelo, voz, vocabulario)
                 if fala:
                     eventos.put(("fala", f"{origem}: {fala}"))
     except Exception as erro:

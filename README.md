@@ -10,7 +10,7 @@ Assistente de reunião em português para Windows. O Deixa ouve seu microfone e 
 
 1. Instale o Python 3.11 x64 (com o inicializador `py`) e o Ollama para Windows. Se você já usava a versão anterior, pode aproveitar os dois.
 2. Abra o Ollama e rode `ollama pull qwen3:8b` no PowerShell. O comando reutiliza o modelo quando ele já está instalado.
-3. [Baixe o ZIP para Windows](https://github.com/diego-gallina/deixa/archive/refs/tags/v0.4.1.zip), extraia em uma pasta e abra **Abrir Deixa.cmd**. Na primeira execução, ele prepara o ambiente Python e o Whisper baixa o modelo multilíngue. Para atualizar, você também pode extrair os arquivos na pasta de uma instalação anterior.
+3. Feche o Deixa se ele estiver aberto, extraia o ZIP em uma pasta e abra **Abrir Deixa.cmd**. O perfil padrão **Precisa** baixa o Whisper Large V3 Turbo na primeira abertura (cerca de 1,6 GB). Aguarde o indicador **Ouvindo**. Você também pode extrair os arquivos na pasta de uma instalação anterior. [Baixar a versão 0.5.0 para Windows](https://github.com/diego-gallina/deixa/archive/refs/tags/v0.5.0.zip)
 4. Antes de abrir o painel numa reunião, combine a transcrição com os participantes. O Deixa começa a ouvir quando o modelo e os dispositivos estão prontos. Confira os nomes dos dispositivos no painel e selecione a mesma saída no aplicativo da chamada. Com fones é mais fácil evitar que o microfone capte a voz remota pela segunda vez.
 
 Para iniciar manualmente, abra o PowerShell na pasta do projeto e execute:
@@ -29,6 +29,8 @@ O painel abre em modo compacto. A pergunta ou fala da chamada aparece junto da s
 - A partir da segunda sugestão, use **←** e **→** no rodapé. O contador mostra a posição na reunião. Cada sugestão traz a pergunta e as fontes originais. Esse histórico fica na memória até você encerrar ou trocar a reunião.
 - Para fazer uma pergunta específica, digite no campo do painel e aperte **Enter**. A sugestão leva em conta os turnos recentes e procura trechos anteriores sobre o assunto.
 - O microfone e a chamada aparecem em canais separados. “Chamada” reúne as pessoas ouvidas pela saída de áudio. Confira nomes, números e acordos na transcrição ao usar a sugestão.
+- Se o Deixa trocar nomes de clientes, produtos ou siglas, abra **Ferramentas → Perfil → Nomes e siglas do projeto**. Digite as grafias separadas por vírgula, por exemplo `Jacarandá, Protheus, TOTVS`, e clique em **Aplicar**. O Whisper passa a considerar esses termos nas próximas falas desse projeto.
+- Se o texto chegar atrasado, abra **Ferramentas → Perfil**, escolha **Leve**, clique em **Usar na próxima abertura** e reabra o Deixa. O status em **Ferramentas** mostra o modelo em uso. Se o Turbo estiver indisponível, o Deixa tenta usar o Small já instalado.
 - O menu **Aparência** permite escolher tema, fonte e opacidade. Feche a janela para encerrar a sessão.
 
 ## Usar contexto de um projeto
@@ -47,7 +49,9 @@ Reproduza pelo fone uma gravação com a frase “A apresentação é quinta às
 
 ## Como a resposta é preparada
 
-O WebRTC VAD identifica voz em quadros de 20 ms. O Deixa preserva o início da fala, aguarda 700 ms de pausa para preservar o contexto da frase e limita a duração de um trecho contínuo a 15 segundos. O Whisper Small roda em INT8 na CPU, com busca de três alternativas. O Ollama pode usar a GPU para o Qwen enquanto a captura continua. O botão inclui a transcrição pendente dos dois canais antes de iniciar a resposta.
+O WebRTC identifica voz em quadros de 20 ms. O Deixa preserva o início da fala e aguarda até 700 ms de pausa para fechar uma frase. Quando alguém fala por 15 segundos seguidos, o Deixa procura uma pausa curta perto do final e usa esse ponto para dividir o áudio. O Silero verifica se há voz em cada trecho. Quando encontra fala, o Whisper ouve o trecho inteiro, inclusive as sílabas mais baixas. Os perfis **Precisa** (Large V3 Turbo) e **Leve** (Small) rodam em INT8 na CPU. A GPU fica disponível para o Qwen enquanto a captura continua. O botão de sugestão inclui a transcrição pendente dos dois canais.
+
+Em sete gravações de leitura em português brasileiro (130 palavras), o Small teve seis erros de transcrição e o Turbo teve quatro. Ao acrescentar ruído a três dessas gravações (59 palavras, relação sinal/ruído de 6 dB), o Small teve sete erros e o Turbo teve nove. A contagem inclui inserções, omissões e substituições, ignorando acentuação, pontuação e maiúsculas. O teste foi feito em CPU no Linux. [Gravações do conjunto FLEURS](https://huggingface.co/datasets/google/fleurs)
 
 O Qwen é pré-carregado na abertura. O painel mede o tempo do pedido até as primeiras palavras visíveis. A sugestão usa português falado, em uma ou duas frases, e o modelo recebe instruções para respeitar correções e diferenciar prazos confirmados de estimativas.
 

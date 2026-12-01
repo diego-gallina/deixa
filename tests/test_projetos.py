@@ -85,3 +85,20 @@ class TesteMemoria(unittest.TestCase):
         self.assertEqual([r.tipo for r in self.m.buscar(self.p,"O que ficou pendente?")], ["pendência"])
         self.assertEqual(self.m.buscar(self.p,"Como está a cotação do euro?"), [])
         self.assertEqual(len(self.m.buscar(self.p,"resumo do projeto", limite=1)), 1)
+
+    def test_vocabulario_persiste_por_projeto_e_pode_ser_apagado(self):
+        outro = self.m.criar_projeto("Outro").id
+        self.assertEqual(self.m.vocabulario(self.p), "")
+        self.m.salvar_vocabulario(self.p, "Nome antigo")
+        self.m.salvar_vocabulario(self.p, " Rê, WEG ")
+        self.m.salvar_vocabulario(outro, "SAP")
+        reaberta = Memoria(self.arquivo)
+        self.assertEqual(reaberta.vocabulario(self.p), "Rê, WEG")
+        self.assertEqual(reaberta.vocabulario(outro), "SAP")
+        with self.assertRaises(ValueError):
+            reaberta.salvar_vocabulario(self.p, "Z" * 181)
+        self.assertEqual(reaberta.vocabulario(self.p), "Rê, WEG")
+        reaberta.salvar_vocabulario(self.p, " ")
+        novamente = Memoria(self.arquivo)
+        self.assertEqual(novamente.vocabulario(self.p), "")
+        self.assertEqual(novamente.vocabulario(outro), "SAP")

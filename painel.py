@@ -1,5 +1,6 @@
 import json
 import queue
+import sqlite3
 import sys
 import threading
 import time
@@ -27,6 +28,10 @@ try:
     config = json.loads(prefs.read_text(encoding="utf-8"))
 except (OSError, ValueError):
     config = {}
+
+perfil_atual = config.get("transcricao", "precisa")
+if perfil_atual not in ("leve", "precisa"):
+    perfil_atual = "precisa"
 
 registrar_fontes()
 ui.set_appearance_mode(config.get("tema", "dark"))
@@ -307,9 +312,94 @@ memo_btn.pack(side="left", padx=1)
 docs_btn = botao_suave(barra, "Arquivos", lambda: ferramentas_ui.abrir_arquivos(app, projeto), 72)
 docs_btn.pack(side="left")
 
-status = ui.CTkLabel(bandeja, text="Preparando transcrição…", font=miuda, text_color=muted,
-                     anchor="w", justify="left", wraplength=480)
-status.pack(fill="x", padx=10, pady=(0, 2))
+def abrir_perfis():
+    tela = ferramentas_ui.janela(app, "Transcrição de áudio", altura=425)
+    ferramentas_ui.rotulo(tela, f"Perfil solicitado nesta abertura · {perfil_atual.capitalize()}",
+                          secundario=True).pack(fill="x", padx=22, pady=(0, 8))
+    proximo = config.get("transcricao")
+    escolha = ui.StringVar(value=proximo if proximo in ("leve", "precisa") else perfil_atual)
+    modelos = linha(tela)
+    modelos.pack(fill="x")
+    perfis = [
+        ("leve", "Leve", "Whisper Small. Usa menos memória e processamento."),
+        ("precisa", "Precisa", "Whisper Large-v3-turbo. Baixa o modelo na primeira vez e usa mais memória."),
+    ]
+    for valor, nome, descricao in perfis:
+        opcao = ui.CTkRadioButton(modelos, text=nome, value=valor, variable=escolha, font=rotulo,
+                                  fg_color=acento, hover_color=HOVER_ACENTO, text_color=texto)
+        opcao.pack(anchor="w", padx=22, pady=(7, 0))
+        ferramentas_ui.rotulo(modelos, descricao, secundario=True).pack(fill="x", padx=(54, 22), pady=(3, 5))
+
+    def salvar():
+        anterior = config.get("transcricao")
+        config["transcricao"] = escolha.get()
+        try:
+            guardar()
+        except OSError as erro:
+            if anterior is None:
+                config.pop("transcricao")
+            else:
+                config["transcricao"] = anterior
+            messagebox.showerror("Perfil de transcrição", str(erro), parent=tela)
+            return
+        perfil_btn.configure(text="Perfil · " + config["transcricao"].capitalize())
+        tela.destroy()
+
+    ferramentas_ui.botao(modelos, "Usar na próxima abertura", salvar, primario=True).pack(
+        anchor="w", padx=22, pady=(12, 8))
+
+    alvo = projeto
+    detalhes = linha(tela)
+    ferramentas_ui.rotulo(detalhes, "Nomes e siglas de " + alvo.nome).pack(anchor="w")
+    ferramentas_ui.rotulo(detalhes, "Separe os termos por vírgula. Use até 180 caracteres.",
+                          secundario=True).pack(anchor="w")
+    entrada_termos = ui.CTkEntry(detalhes, font=corpo, height=36)
+    entrada_termos.pack(fill="x", pady=5)
+    entrada_termos.insert(0, memoria.vocabulario(alvo.id))
+    retorno = ferramentas_ui.rotulo(detalhes, "", secundario=True)
+
+    def aplicar_termos(event=None):
+        valor = entrada_termos.get().strip()
+        if len(valor) > 180:
+            retorno.configure(text=f"O texto tem {len(valor)} caracteres. Reduza para 180.")
+            return
+        try:
+            memoria.salvar_vocabulario(alvo.id, valor)
+        except (ValueError, sqlite3.Error) as erro:
+            messagebox.showerror("Vocabulário do projeto", str(erro), parent=tela)
+            return
+        if projeto.id == alvo.id:
+            motor.definir_vocabulario(valor)
+        retorno.configure(text="Vocabulário atualizado para as próximas falas.")
+
+    ferramentas_ui.botao(detalhes, "Aplicar", aplicar_termos, primario=True).pack(anchor="w", pady=(4, 0))
+    retorno.pack(anchor="w")
+    entrada_termos.bind("<Return>", aplicar_termos)
+
+    def alternar_termos():
+        if detalhes.winfo_manager():
+            detalhes.pack_forget()
+            modelos.pack(fill="x", before=alternador)
+            alternador.configure(text="Nomes e siglas do projeto")
+        else:
+            modelos.pack_forget()
+            detalhes.pack(fill="x", padx=22, pady=(5, 8), before=alternador)
+            alternador.configure(text="Voltar aos perfis")
+            entrada_termos.focus_set()
+
+    alternador = ferramentas_ui.botao(tela, "Nomes e siglas do projeto", alternar_termos)
+    alternador.pack(anchor="w", padx=22, pady=(0, 8))
+    return tela
+
+
+linha_audio = linha(bandeja)
+linha_audio.pack(fill="x", padx=8, pady=(0, 2))
+perfil_btn = botao_suave(linha_audio, "Perfil · " + perfil_atual.capitalize(), abrir_perfis, 114)
+perfil_btn.configure(fg_color=card, height=25)
+perfil_btn.pack(side="right")
+status = ui.CTkLabel(linha_audio, text="Preparando transcrição…", font=miuda, text_color=muted,
+                     anchor="w", justify="left", wraplength=360)
+status.pack(side="left", fill="x", expand=True, padx=(2, 6))
 sessao_btn = botao_suave(barra, "Encerrar reunião", lambda: agendar("encerrar" if sessao_ativa else "iniciar"), 105)
 sessao_btn.pack(side="right", padx=1)
 bandeja.grid_remove()
@@ -321,6 +411,8 @@ def mostrar_status(valor):
         legenda, cor = "Pausado", muted
     elif valor.startswith("Ouvindo"):
         legenda, cor = "Ouvindo", acento
+    elif valor.startswith(("Carregando", "Preparando Whisper", "Baixando")):
+        legenda, cor = f"Carregando · {perfil_atual.capitalize()}", muted
     elif valor.startswith("Falha"):
         legenda, cor = "Falha no áudio", muted
         if not ferramentas_abertas:
@@ -622,6 +714,7 @@ def apos_barreira():
             if not sessao_ativa:
                 historico = list(revisao_pausada)
             projeto = dados
+            motor.definir_vocabulario(memoria.vocabulario(projeto.id))
             seletor.set(projeto.nome)
             config["projeto"] = projeto.nome
             guardar()
@@ -753,7 +846,8 @@ def fechar():
 fechar_apos_operacao = False
 audio_status = "Preparando captura…"
 app.protocol("WM_DELETE_WINDOW", fechar)
-threading.Thread(target=motor.acompanhar, daemon=True).start()
+motor.definir_vocabulario(memoria.vocabulario(projeto.id))
+threading.Thread(target=motor.acompanhar, args=(perfil_atual,), daemon=True).start()
 threading.Thread(target=consulta.aquecer, daemon=True).start()
 if sys.platform == "win32":
     threading.Thread(target=ouvir_atalho, daemon=True).start()

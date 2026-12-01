@@ -2,7 +2,7 @@ import queue
 import threading
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy
 import scipy.signal
@@ -33,6 +33,53 @@ class TesteSegmentacao(unittest.TestCase):
         self.assertEqual(list(self.s.receber(VOZ * 760)), [VOZ * 750])
         self.assertEqual(self.s.fechar(), VOZ * 10)
         self.assertEqual(self.s.fechar(), b"")
+
+
+class TesteConfirmacaoNeural(unittest.TestCase):
+    def setUp(self):
+        self.detector = Mock(return_value=[dict(start=1600, end=6400)])
+        self.vad = SimpleNamespace(get_speech_timestamps=self.detector, VadOptions=dict)
+        self.enterContext(patch.dict("sys.modules", {"faster_whisper.vad": self.vad}))
+
+    def test_silencio_dispensa_decoder(self):
+        self.detector.return_value = []
+        modelo = Mock()
+        self.assertEqual(captura.transcrever_voz(modelo, numpy.zeros(16000, numpy.float32)), "")
+        modelo.transcribe.assert_not_called()
+
+    def test_preserva_audio_integral_quando_silero_detecta_so_parte(self):
+        modelo = Mock()
+        modelo.transcribe.return_value = ([], None)
+        voz = numpy.ones(16000, numpy.float32)
+        captura.transcrever_voz(modelo, voz)
+        self.assertIs(voz, modelo.transcribe.call_args.args[0])
+        self.assertFalse(modelo.transcribe.call_args.kwargs["vad_filter"])
+
+    def test_vocabulario_somente_quando_configurado_e_limitado(self):
+        modelo = Mock()
+        modelo.transcribe.return_value = ([], SimpleNamespace(duration_after_vad=0))
+        voz = numpy.zeros(16000, numpy.float32)
+        captura.transcrever_voz(modelo, voz, "  \n ")
+        self.assertNotIn("hotwords", modelo.transcribe.call_args.kwargs)
+        captura.transcrever_voz(modelo, voz, "   Meetily,\n   Deixa")
+        self.assertEqual(modelo.transcribe.call_args.kwargs["hotwords"], "Meetily, Deixa")
+        captura.transcrever_voz(modelo, voz, "Palavra " * 100)
+        self.assertLessEqual(len(modelo.transcribe.call_args.kwargs["hotwords"]), 300)
+
+    def test_descarta_laco_impossivel_pela_duracao(self):
+        modelo = Mock()
+        repetido = SimpleNamespace(text=" ah" * 100, tokens=[1] * 100, compression_ratio=12)
+        modelo.transcribe.return_value = ([repetido], SimpleNamespace(duration_after_vad=2.4))
+        self.assertEqual(captura.transcrever_voz(modelo, numpy.ones(38400, numpy.float32)), "")
+
+    def test_aceita_nome_e_sigla_quando_ha_voz(self):
+        modelo = Mock()
+        modelo.transcribe.return_value = (
+            [SimpleNamespace(text=" Amara", tokens=[1], compression_ratio=1),
+             SimpleNamespace(text=" e TI.", tokens=[2, 3], compression_ratio=1)],
+            SimpleNamespace(duration_after_vad=1.3),
+        )
+        self.assertEqual(captura.transcrever_voz(modelo, numpy.ones(16000, numpy.float32)), "Amara e TI.")
 
 
 class TesteBarreira(unittest.TestCase):
@@ -69,11 +116,12 @@ class TesteBarreira(unittest.TestCase):
                 if falha:
                     raise RuntimeError("falha simulada")
                 amplitudes = sorted(set((voz * 32768).astype(int)))
-                return [SimpleNamespace(text=str([int(a) for a in amplitudes]))], None
+                return [SimpleNamespace(text=str([int(a) for a in amplitudes]), tokens=[1], compression_ratio=1)], SimpleNamespace(duration_after_vad=0.1)
 
         fakes = {
             "pyaudiowpatch": SimpleNamespace(PyAudio=Audio, paInt16=8, paContinue=0),
             "faster_whisper": SimpleNamespace(WhisperModel=lambda *args, **kwargs: Modelo()),
+            "faster_whisper.vad": SimpleNamespace(VadOptions=dict, get_speech_timestamps=lambda v, o: [1]),
             "webrtcvad": SimpleNamespace(Vad=lambda modo: SimpleNamespace(is_speech=lambda q, t: q != SILENCIO))
         }
         with patch.dict("sys.modules", fakes):

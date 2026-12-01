@@ -9,8 +9,12 @@ encerrar = threading.Event()
 historico = []
 
 
-def acompanhar():
-    captura.acompanhar(eventos, encerrar)
+def acompanhar(perfil="precisa"):
+    captura.acompanhar(eventos, encerrar, perfil)
+
+
+def definir_vocabulario(texto):
+    captura.definir_vocabulario(texto)
 
 
 def solicitar_contexto():

@@ -80,6 +80,10 @@ _ESQUEMA = """
 CREATE TABLE IF NOT EXISTS projetos (
  id INTEGER PRIMARY KEY, nome TEXT NOT NULL, chave_nome TEXT NOT NULL UNIQUE
 );
+CREATE TABLE IF NOT EXISTS vocabularios (
+ projeto_id INTEGER PRIMARY KEY REFERENCES projetos(id) ON DELETE CASCADE,
+ termos TEXT NOT NULL CHECK(length(termos) BETWEEN 1 AND 180)
+);
 CREATE TABLE IF NOT EXISTS reunioes (
  id INTEGER PRIMARY KEY, projeto_id INTEGER NOT NULL REFERENCES projetos(id), titulo TEXT NOT NULL,
  chave_revisao TEXT, conteudo_hash TEXT,
@@ -144,6 +148,22 @@ class Memoria:
                           (nome, chave))
             linha = banco.execute("SELECT id,nome FROM projetos WHERE chave_nome=?", (chave,)).fetchone()
             return Projeto(**linha)
+
+    def vocabulario(self, projeto_id):
+        with self._conexao() as banco:
+            linha = banco.execute("SELECT termos FROM vocabularios WHERE projeto_id=?", (projeto_id,)).fetchone()
+            return linha["termos"] if linha else ""
+
+    def salvar_vocabulario(self, projeto_id, termos):
+        termos = termos.strip()
+        if len(termos) > 180:
+            raise ValueError("Use até 180 caracteres para os nomes e siglas.")
+        with self._conexao(escrita=True) as banco:
+            if termos:
+                banco.execute("INSERT INTO vocabularios(projeto_id, termos) VALUES(?, ?) "
+                              "ON CONFLICT(projeto_id) DO UPDATE SET termos=excluded.termos", (projeto_id, termos))
+            else:
+                banco.execute("DELETE FROM vocabularios WHERE projeto_id=?", (projeto_id,))
 
     def iniciar_reuniao(self, projeto_id, titulo=""):
         titulo = titulo.strip() or "Reunião"
