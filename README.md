@@ -6,7 +6,7 @@ Assistente de reunião em português para Windows. O Deixa ouve seu microfone e 
 
 1. Instale o Python 3.11 x64 (com o inicializador `py`) e o Ollama para Windows. Se você já usava a versão anterior, pode aproveitar os dois.
 2. Abra o Ollama e rode `ollama pull qwen3:8b` no PowerShell. O comando reutiliza o modelo quando ele já está instalado.
-3. [Baixe o ZIP para Windows](https://github.com/diego-gallina/deixa/releases/latest/download/Deixa-Windows.zip), extraia em uma pasta e abra **Abrir Deixa.cmd**. Na primeira execução, ele prepara o ambiente Python e o Whisper baixa o modelo multilíngue. Para atualizar, você também pode extrair os arquivos na pasta de uma instalação anterior.
+3. [Baixe o ZIP para Windows](https://github.com/diego-gallina/deixa/archive/refs/tags/v0.2.0.zip), extraia em uma pasta e abra **Abrir Deixa.cmd**. Na primeira execução, ele prepara o ambiente Python e o Whisper baixa o modelo multilíngue. Para atualizar, você também pode extrair os arquivos na pasta de uma instalação anterior.
 4. Antes de abrir o painel numa reunião, combine a transcrição com os participantes. O Deixa começa a ouvir quando o modelo e os dispositivos estão prontos. Confira os nomes dos dispositivos no painel e selecione a mesma saída no aplicativo da chamada. Com fones é mais fácil evitar que o microfone capte a voz remota pela segunda vez.
 
 Para iniciar manualmente, abra o PowerShell na pasta do projeto e execute:
