@@ -10,7 +10,7 @@ Assistente de reunião em português para Windows. O Deixa ouve seu microfone e 
 
 1. Instale o Python 3.11 x64 (com o inicializador `py`) e o Ollama para Windows. Se você já usava a versão anterior, pode aproveitar os dois.
 2. Abra o Ollama e rode `ollama pull qwen3:8b` no PowerShell. O comando reutiliza o modelo quando ele já está instalado.
-3. [Baixe o ZIP para Windows](https://github.com/diego-gallina/deixa/archive/refs/tags/v0.4.0.zip), extraia em uma pasta e abra **Abrir Deixa.cmd**. Na primeira execução, ele prepara o ambiente Python e o Whisper baixa o modelo multilíngue. Para atualizar, você também pode extrair os arquivos na pasta de uma instalação anterior.
+3. [Baixe o ZIP para Windows](https://github.com/diego-gallina/deixa/archive/refs/tags/v0.4.1.zip), extraia em uma pasta e abra **Abrir Deixa.cmd**. Na primeira execução, ele prepara o ambiente Python e o Whisper baixa o modelo multilíngue. Para atualizar, você também pode extrair os arquivos na pasta de uma instalação anterior.
 4. Antes de abrir o painel numa reunião, combine a transcrição com os participantes. O Deixa começa a ouvir quando o modelo e os dispositivos estão prontos. Confira os nomes dos dispositivos no painel e selecione a mesma saída no aplicativo da chamada. Com fones é mais fácil evitar que o microfone capte a voz remota pela segunda vez.
 
 Para iniciar manualmente, abra o PowerShell na pasta do projeto e execute:
@@ -26,6 +26,7 @@ py -3.11 -m venv .venv
 O painel abre em modo compacto. A pergunta ou fala da chamada aparece junto da sugestão, e as fontes citadas ficam logo abaixo. Abra **Transcrição** para ver as falas completas. Em **Ferramentas**, você encontra os recursos do projeto e as opções de aparência.
 
 - Depois da pergunta, aperte **Ctrl + Alt + Espaço** ou **Sugerir fala**. O Deixa inclui o áudio já capturado até o pedido e mostra o texto conforme o Qwen escreve. Você pode continuar com a janela da reunião em foco.
+- A partir da segunda sugestão, use **←** e **→** no rodapé. O contador mostra a posição na reunião. Cada sugestão traz a pergunta e as fontes originais. Esse histórico fica na memória até você encerrar ou trocar a reunião.
 - Para fazer uma pergunta específica, digite no campo do painel e aperte **Enter**. A sugestão leva em conta os turnos recentes e procura trechos anteriores sobre o assunto.
 - O microfone e a chamada aparecem em canais separados. “Chamada” reúne as pessoas ouvidas pela saída de áudio. Confira nomes, números e acordos na transcrição ao usar a sugestão.
 - O menu **Aparência** permite escolher tema, fonte e opacidade. Feche a janela para encerrar a sessão.

@@ -4,6 +4,7 @@ import sys
 import threading
 import time
 import tkinter.font as fonts
+from dataclasses import dataclass
 from pathlib import Path
 from tkinter import messagebox
 from PIL import Image, ImageDraw
@@ -66,6 +67,20 @@ primeiro_texto = False
 fontes_atuais = []
 
 
+@dataclass(frozen=True)
+class Sugestao:
+    rotulo: str
+    pergunta: str
+    fala: str
+    fontes: tuple
+    tempo: str
+
+
+sugestoes = []
+indice_sugestao = -1
+contexto_atual = ("Conversa", "")
+
+
 def guardar():
     prefs.write_text(json.dumps(config, ensure_ascii=False), encoding="utf-8")
 
@@ -79,7 +94,7 @@ def botao_suave(parent, nome, comando, largura):
                         corner_radius=7, fg_color=suave, text_color=texto, hover_color=hover, font=miuda)
 
 
-def redimensionar():
+def redimensionar(prioridade="ferramentas"):
     """Adapta à área solicitada pelos painéis, inclusive no dimensionamento do Windows."""
     app.update_idletasks()
     # A geometria do CTk é expressa em unidades lógicas. O Tk mede os widgets em pixels.
@@ -92,6 +107,16 @@ def redimensionar():
         largura = 614
     altura = round(app.winfo_reqheight() / escala)
     maximo = max(200, round(app.winfo_screenheight() / escala) - 80)
+    if transcricao_aberta and ferramentas_abertas and altura > maximo:
+        # O grid comprime a linha da transcrição primeiro. Reserve duas linhas
+        # de fala visíveis ou preserve somente o painel que a pessoa abriu.
+        espaco_falas = falas.winfo_reqheight() / escala - (altura - maximo)
+        if espaco_falas < 64:
+            if prioridade == "transcricao":
+                alternar_ferramentas()
+            else:
+                alternar_transcricao()
+            return
     app.geometry(f"{largura}x{min(maximo, altura)}")
 
 
@@ -129,7 +154,7 @@ def alternar_transcricao():
     app.grid_rowconfigure(3, weight=0 if transcricao_aberta else 1)
     app.grid_rowconfigure(6, weight=1 if transcricao_aberta else 0)
     transcricao_btn.configure(text="Recolher transcrição  ⌃" if transcricao_aberta else "Transcrição  ⌄")
-    redimensionar()
+    redimensionar(prioridade="transcricao")
 
 
 def simbolo(cor):
@@ -329,6 +354,8 @@ barra_fontes = linha(sugestao)
 
 
 def mostrar_contexto(rotulo, trecho):
+    global contexto_atual
+    contexto_atual = (rotulo, trecho)
     rotulo_contexto.configure(text=rotulo)
     resumo = " ".join(trecho.split())
     if len(resumo) > 225:
@@ -420,7 +447,32 @@ def escrever(campo, conteudo, *, limpar=False, acompanhar_fim=False):
     campo.configure(state="disabled")
 
 
+def atualizar_navegacao():
+    if ocupado or len(sugestoes) < 2:
+        navegacao.grid_remove()
+        return
+    posicao_resposta.configure(text=f"{indice_sugestao + 1} de {len(sugestoes)}")
+    anterior_btn.configure(state="normal" if indice_sugestao > 0 else "disabled")
+    proxima_btn.configure(state="normal" if indice_sugestao < len(sugestoes) - 1 else "disabled")
+    navegacao.grid()
+
+
+def exibir_sugestao(indice):
+    global indice_sugestao
+    if ocupado or not 0 <= indice < len(sugestoes):
+        return
+    indice_sugestao = indice
+    item = sugestoes[indice]
+    mostrar_contexto(item.rotulo, item.pergunta)
+    escrever(resposta, item.fala, limpar=True)
+    mostrar_fontes(item.fontes)
+    andamento.configure(text=item.tempo)
+    atualizar_navegacao()
+    redimensionar()
+
+
 def controles():
+    atualizar_navegacao()
     estado = "disabled" if ocupado else "normal"
     for widget in (botao, seletor, novo_btn, sessao_btn, web_btn):
         widget.configure(state=estado)
@@ -461,9 +513,20 @@ rodape = linha(app)
 rodape.grid(row=5, column=0, sticky="ew", padx=14, pady=(2, 5))
 transcricao_btn = botao_suave(rodape, "Transcrição  ⌄", alternar_transcricao, 97)
 transcricao_btn.configure(fg_color="transparent", text_color=muted, height=24)
-transcricao_btn.pack(side="left")
+rodape.grid_columnconfigure((0, 2), weight=1, uniform="lados")
+transcricao_btn.grid(row=0, column=0, sticky="w")
+navegacao = linha(rodape)
+navegacao.grid(row=0, column=1)
+anterior_btn = botao_suave(navegacao, "←", lambda: exibir_sugestao(indice_sugestao - 1), 30)
+proxima_btn = botao_suave(navegacao, "→", lambda: exibir_sugestao(indice_sugestao + 1), 30)
+posicao_resposta = ui.CTkLabel(navegacao, text="", font=miuda, text_color=muted, height=22)
+anterior_btn.pack(side="left")
+posicao_resposta.pack(side="left", padx=5)
+proxima_btn.pack(side="left")
+navegacao.grid_remove()
 andamento = ui.CTkLabel(rodape, text="", font=miuda, text_color=muted, height=22)
-andamento.pack(side="right", padx=4)
+andamento.configure(wraplength=175, justify="right")
+andamento.grid(row=0, column=2, sticky="e", padx=4)
 painel = ui.CTkFrame(app, fg_color=card, corner_radius=11)
 painel.grid(row=6, column=0, sticky="nsew", padx=12, pady=(0, 9))
 painel.grid_remove()
@@ -496,7 +559,10 @@ atalho.pack(anchor="w", padx=10, pady=(0, 4))
 
 
 def limpar_reuniao():
-    global geracao_sessao
+    global geracao_sessao, indice_sugestao
+    sugestoes.clear()
+    indice_sugestao = -1
+    atualizar_navegacao()
     geracao_sessao += 1
     motor.historico.clear()
     for campo in (resposta, falas):
@@ -525,8 +591,13 @@ def apos_barreira():
             threading.Thread(target=consultar_com_fontes, args=(projeto, pergunta, historico, fontes, contexto),
                              daemon=True).start()
             return
-        escrever(resposta, "Aguardando a primeira fala. Você também pode perguntar sobre o projeto.", limpar=True)
-        andamento.configure(text="")
+        if sugestoes:
+            ocupado = False
+            exibir_sugestao(indice_sugestao)
+            andamento.configure(text="Aguardando a primeira fala da reunião.")
+        else:
+            escrever(resposta, "Aguardando a primeira fala. Você também pode perguntar sobre o projeto.", limpar=True)
+            andamento.configure(text="")
     elif acao == "fechar":
         if not sessao_ativa:
             historico = list(revisao_pausada)
@@ -593,7 +664,7 @@ def ouvir_atalho():
         user32.UnregisterHotKey(None, identificador)
 
 def atualizar():
-    global primeiro_texto, ocupado, audio_status
+    global primeiro_texto, ocupado, audio_status, indice_sugestao
     trechos = []
     while not motor.encerrar.is_set():
         try:
@@ -603,7 +674,7 @@ def atualizar():
         if tipo == "fala" and sessao_ativa:
             motor.historico.append(valor)
             adicionar_fala(valor)
-            if not ocupado and not bloco_fala.winfo_ismapped():
+            if not ocupado and not bloco_fala.winfo_manager():
                 apresentar_alvo("", motor.historico)
                 redimensionar()
         elif tipo == "status":
@@ -627,14 +698,26 @@ def atualizar():
             mostrar_fontes(valor)
             redimensionar()
         elif tipo == "resposta_fim":
+            # Os últimos tokens podem chegar na mesma atualização que o fim do fluxo.
+            if trechos:
+                escrever(resposta, "".join(trechos))
+                trechos.clear()
+            sugestoes.append(Sugestao(*contexto_atual, resposta.get("1.0", "end-1c"),
+                                      tuple(fontes_atuais), andamento.cget("text")))
+            indice_sugestao = len(sugestoes) - 1
             ocupado = False
             controles()
         elif tipo == "erro_resposta":
             trechos.clear()
-            escrever(resposta, valor, limpar=True)
-            andamento.configure(text="Falha na consulta")
             ocupado = False
+            if sugestoes:
+                exibir_sugestao(indice_sugestao)
+                andamento.configure(text=f"Falha na nova consulta. {valor}")
+            else:
+                escrever(resposta, valor, limpar=True)
+                andamento.configure(text="Falha na consulta")
             controles()
+            redimensionar()
     if motor.encerrar.is_set():
         return
     if trechos:
