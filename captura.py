@@ -21,6 +21,16 @@ class CanalCaptura:
 
 _estado = threading.Lock()
 _ativo = None
+_pausado = threading.Event()
+
+
+def definir_pausa(pausar):
+    # Sincroniza a borda da sessão com a inserção de blocos pelos callbacks.
+    with _estado:
+        if pausar:
+            _pausado.set()
+        else:
+            _pausado.clear()
 
 
 def solicitar_contexto(eventos):
@@ -92,13 +102,16 @@ def acompanhar(eventos, encerrar):
 
         def callback(dados, quadros, tempo, status):
             nonlocal numero
-            numero += 1
-            if status:
-                canal.perdeu_audio.set()
-            if canal.vagas_audio.acquire(False):
-                canal.entrada.put(("audio", origem, time.monotonic(), numero, taxa, canais, dados))
-            else:
-                canal.perdeu_audio.set()
+            with _estado:
+                if _pausado.is_set():
+                    return None, pa.paContinue
+                numero += 1
+                if status:
+                    canal.perdeu_audio.set()
+                if canal.vagas_audio.acquire(False):
+                    canal.entrada.put(("audio", origem, time.monotonic(), numero, taxa, canais, dados))
+                else:
+                    canal.perdeu_audio.set()
             return None, pa.paContinue
         return callback
 
@@ -116,19 +129,31 @@ def acompanhar(eventos, encerrar):
                 "Microfone": audio.get_default_input_device_info(),
                 "Chamada": audio.get_default_wasapi_loopback(),
             }
+            fluxos = []
             for nome, dispositivo in dispositivos.items():
                 taxa = int(dispositivo["defaultSampleRate"])
                 canais = min(2, int(dispositivo["maxInputChannels"]))
                 fluxo = audio.open(format=pa.paInt16, channels=canais, rate=taxa,
-                                   input=True, input_device_index=int(dispositivo["index"]),
+                                   input=True, start=False, input_device_index=int(dispositivo["index"]),
                                    frames_per_buffer=max(1, taxa // 10),
                                    stream_callback=capturar(nome, taxa, canais))
                 recursos.callback(fluxo.close)
+                fluxos.append(fluxo)
             threading.Thread(target=_separar, args=(canal, dispositivos), daemon=True).start()
             with _estado:
                 _ativo = canal
-            eventos.put(("status", "Ouvindo " + " e ".join(d["name"] for d in dispositivos.values())))
+            ouvindo = False
             while not encerrar.is_set():
+                deve_ouvir = not _pausado.is_set()
+                if deve_ouvir != ouvindo:
+                    for fluxo in fluxos:
+                        if deve_ouvir:
+                            fluxo.start_stream()
+                        else:
+                            fluxo.stop_stream()
+                    ouvindo = deve_ouvir
+                    if ouvindo:
+                        eventos.put(("status", "Ouvindo " + " e ".join(d["name"] for d in dispositivos.values())))
                 if canal.perdeu_audio.is_set():
                     canal.perdeu_audio.clear()
                     eventos.put(("status", "Houve perda de áudio. A captura continua."))

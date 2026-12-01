@@ -15,3 +15,7 @@ def acompanhar():
 
 def solicitar_contexto():
     captura.solicitar_contexto(eventos)
+
+
+def definir_pausa(pausar):
+    captura.definir_pausa(pausar)
