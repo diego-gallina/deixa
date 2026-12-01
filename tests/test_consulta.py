@@ -32,6 +32,18 @@ class ConsultaTest(unittest.TestCase):
         self.assertEqual(dados["trechos_anteriores"], [])
 
     @patch("consulta.requests.post")
+    def test_rotulo_fragmentado_nao_aparece_na_fala(self, post):
+        fila = queue.Queue()
+        resposta = MagicMock(status_code=200)
+        post.return_value.__enter__.return_value = resposta
+        resposta.iter_lines.return_value = [
+            json.dumps({"message": {"content": parte}, "done": final})
+            for parte, final in [("Micro", False), ("fone:", False), (" Eu", False), (" envio.", True)]
+        ]
+        consulta.consultar("", ["Chamada: Quem envia?"], fila)
+        self.assertEqual(list(fila.queue), [("trecho", "Eu"), ("trecho", " envio."), ("resposta_fim", "")])
+
+    @patch("consulta.requests.post")
     def test_stream_preserva_espacos_e_ignora_raciocinio(self, post):
         fila = queue.Queue()
         resposta = MagicMock(status_code=200)
