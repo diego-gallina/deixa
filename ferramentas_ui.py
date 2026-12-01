@@ -15,13 +15,7 @@ import consulta
 import documentos
 import web_deixa
 
-
-FUNDO = ("#F5F4EE", "#181B1A")
-CARD = ("#FFFFFF", "#242927")
-TINTA = ("#202D26", "#EDF2ED")
-SUAVE = ("#47594C", "#C0CBC2")
-VERDE = ("#255C49", "#A5DCC2")
-INVERSO = ("#FFFFFF", "#10281F")
+from tema import ACENTO, BORDA, CAMADA, CARD, FUNDO, HOVER, HOVER_ACENTO, INVERSO, SECUNDARIO, TEXTO
 
 
 def fonte(tamanho, peso="normal"):
@@ -31,14 +25,21 @@ def fonte(tamanho, peso="normal"):
 def rotulo(pai, texto, *, grande=False, secundario=False):
     return ui.CTkLabel(pai, text=texto, anchor="w", justify="left",
                        wraplength=490, font=fonte(25 if grande else 14, "bold" if grande else "normal"),
-                       text_color=SUAVE if secundario else TINTA)
+                       text_color=SECUNDARIO if secundario else TEXTO)
 
 
 def botao(pai, nome, acao, primario=False):
     return ui.CTkButton(pai, text=nome, command=acao, width=82, height=34, corner_radius=9,
-                        font=fonte(14, "bold"), fg_color=VERDE if primario else CARD,
-                        text_color=INVERSO if primario else TINTA,
-                        hover_color=("#44705C", "#89BDA2") if primario else ("#DAE5DC", "#37433B"))
+                        font=fonte(14, "bold"), fg_color=ACENTO if primario else CAMADA,
+                        text_color=INVERSO if primario else TEXTO,
+                        hover_color=HOVER_ACENTO if primario else HOVER)
+
+
+def menu_opcoes(pai, variavel, valores):
+    return ui.CTkOptionMenu(pai, variable=variavel, values=valores, font=fonte(13),
+                            fg_color=CAMADA, text_color=TEXTO, button_color=CAMADA,
+                            button_hover_color=HOVER, dropdown_fg_color=CARD,
+                            dropdown_text_color=TEXTO, dropdown_hover_color=HOVER)
 
 
 def janela(pai, titulo, altura=490):
@@ -91,7 +92,7 @@ def fontes_locais(memoria, projeto, pergunta, historico):
 def ver_fonte(pai, referencia):
     tela = janela(pai, referencia.get("origem", "Fonte"), 430)
     rotulo(tela, referencia["titulo"]).pack(fill="x", padx=22, pady=4)
-    caixa = ui.CTkTextbox(tela, font=fonte(16), fg_color=CARD, wrap="word")
+    caixa = ui.CTkTextbox(tela, font=fonte(16), fg_color=CARD, text_color=TEXTO, wrap="word")
     caixa.pack(fill="both", expand=True, padx=22, pady=12)
     trecho = referencia.get("trecho") or referencia["texto"]
     caixa.insert("1.0", trecho)
@@ -179,7 +180,8 @@ def abrir_web(pai, ao_usar):
         fill="x", padx=22, pady=(0, 8))
     linha = ui.CTkFrame(tela, fg_color="transparent")
     linha.pack(fill="x", padx=22)
-    entrada = ui.CTkEntry(linha, font=fonte(16), height=38, placeholder_text="O que você quer pesquisar?")
+    entrada = ui.CTkEntry(linha, font=fonte(16), height=38, fg_color=CARD, border_color=BORDA, text_color=TEXTO,
+                          placeholder_text_color=SECUNDARIO, placeholder_text="O que você quer pesquisar?")
     entrada.pack(side="left", fill="x", expand=True, padx=(0, 8))
     aviso = rotulo(tela, "")
     aviso.pack(fill="x", padx=22, pady=(6, 0))
@@ -247,7 +249,7 @@ def abrir_memoria(pai, memoria, projeto, historico, ao_salvar=None):
     parar = threading.Event()
     tela.bind("<Destroy>", lambda e: parar.set() if e.widget == tela else None, add="+")
     if historico:
-        titulo = ui.CTkEntry(tela, font=fonte(15))
+        titulo = ui.CTkEntry(tela, font=fonte(15), fg_color=CARD, text_color=TEXTO, border_color=BORDA)
         titulo.pack(fill="x", padx=22, pady=6)
         titulo.insert(0, datetime.now().strftime("Reunião de %d/%m/%Y às %Hh%M"))
     lista = ui.CTkScrollableFrame(tela, fg_color=FUNDO)
@@ -261,10 +263,12 @@ def abrir_memoria(pai, memoria, projeto, historico, ao_salvar=None):
         for item in itens:
             cartao = ui.CTkFrame(lista, fg_color=CARD, corner_radius=12)
             cartao.pack(fill="x", pady=5)
-            marcar = ui.CTkCheckBox(cartao, text=item["tipo"].capitalize(), font=fonte(14, "bold"))
+            marcar = ui.CTkCheckBox(cartao, text=item["tipo"].capitalize(), font=fonte(14, "bold"),
+                                    fg_color=ACENTO, text_color=TEXTO, border_color=SECUNDARIO,
+                                    hover_color=HOVER_ACENTO, checkmark_color=INVERSO)
             marcar.select()
             marcar.pack(anchor="w", padx=10, pady=(10, 4))
-            texto = ui.CTkTextbox(cartao, height=60, font=fonte(15), wrap="word")
+            texto = ui.CTkTextbox(cartao, height=60, font=fonte(15), fg_color=FUNDO, text_color=TEXTO, wrap="word")
             responsavel = item.get("responsavel", "")
             conteudo = item["texto"]
             if responsavel and responsavel.casefold() not in conteudo.casefold():
@@ -275,7 +279,7 @@ def abrir_memoria(pai, memoria, projeto, historico, ao_salvar=None):
                    secundario=True).pack(fill="x", padx=12, pady=3)
             destino = ui.StringVar(value="Criar um item")
             if existentes:
-                ui.CTkOptionMenu(cartao, variable=destino, values=list(opcoes), font=fonte(13)).pack(
+                menu_opcoes(cartao, destino, list(opcoes)).pack(
                     anchor="w", padx=10, pady=(4, 10))
             campos.append((marcar, texto, destino, item))
         if campos:
@@ -312,9 +316,12 @@ def abrir_memoria(pai, memoria, projeto, historico, ao_salvar=None):
             # Identificadores únicos preservam o turno mesmo com textos repetidos.
             opcoes_turno = {f"{i} · {s[:55]}": (i, s) for i, s in enumerate(historico, 1)}
             indice = ui.StringVar(value=next(reversed(opcoes_turno)))
-            ui.CTkOptionMenu(dialogo, variable=indice, values=list(opcoes_turno)).pack(fill="x", padx=22, pady=10)
+            menu_opcoes(dialogo, indice, list(opcoes_turno)).pack(fill="x", padx=22, pady=10)
             tipo = ui.StringVar(value="decisão")
-            ui.CTkSegmentedButton(dialogo, variable=tipo, values=["decisão", "responsável", "pendência"]).pack(pady=8)
+            ui.CTkSegmentedButton(dialogo, variable=tipo, values=["decisão", "responsável", "pendência"],
+                                  fg_color=CAMADA, selected_color=BORDA, selected_hover_color=HOVER,
+                                  unselected_color=CARD, unselected_hover_color=HOVER,
+                                  text_color=TEXTO, font=fonte(14)).pack(pady=8)
             def incluir():
                 n, turno = opcoes_turno[indice.get()]
                 desenhar([dict(tipo=tipo.get(), texto=turno.partition(":")[2].strip() or turno,

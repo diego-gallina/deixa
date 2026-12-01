@@ -1,0 +1,11 @@
+"""Pares claro/escuro usados pelo painel e suas ferramentas."""
+FUNDO = ("#F5F6F8", "#18191C")
+CARD = ("#FFFFFF", "#222327")
+CAMADA = ("#EAECF1", "#2D2F35")
+TEXTO = ("#1D2027", "#F3F4F6")
+SECUNDARIO = ("#525964", "#B4B8C3")
+ACENTO = ("#5145A2", "#C5BBFF")
+INVERSO = ("#FFFFFF", "#211B36")
+BORDA = ("#D9DCE4", "#383B43")
+HOVER = ("#E0E2EB", "#373943")
+HOVER_ACENTO = ("#453985", "#B4A8F0")

@@ -6,6 +6,7 @@ import time
 import tkinter.font as fonts
 from pathlib import Path
 from tkinter import messagebox
+from PIL import Image, ImageDraw
 
 import customtkinter as ui
 
@@ -14,6 +15,10 @@ import ferramentas_ui
 import motor
 from projetos import Memoria
 from tipografia import registrar_fontes
+
+from tema import (FUNDO as fundo, CARD as card, CAMADA as suave, TEXTO as texto,
+                  SECUNDARIO as muted, ACENTO as acento, INVERSO as sobre,
+                  BORDA as borda, HOVER as hover, HOVER_ACENTO)
 
 pasta = Path(__file__).resolve().parent
 prefs = pasta / "aparencia.json"
@@ -24,32 +29,26 @@ except (OSError, ValueError):
 
 registrar_fontes()
 ui.set_appearance_mode(config.get("tema", "dark"))
-fundo = ("#F4F3EE", "#151B18")
-card = ("#FFFEFA", "#202923")
-suave = ("#E9ECE3", "#2A352D")
-tinta = ("#143E30", "#C5EED2")
-texto = ("#17241D", "#F3F5EC")
-muted = ("#4B6355", "#ADC0AF")
-menta = ("#255C42", "#BCE7B6")
-sobre = ("#FFFFFF", "#162A1C")
-hover = ("#DBE8D9", "#36493C")
 app = ui.CTk(fg_color=fundo)
 app.title("Deixa · Assistente de reunião")
-app.geometry("700x760")
-app.minsize(566, 620)
+app.geometry("614x270")
+app.minsize(520, 180)
 app.attributes("-topmost", True)
 familias = set(fonts.families())
 familia_base = "DM Sans" if "DM Sans" in familias else "Segoe UI"
 familia = config.get("fonte", familia_base)
 if familia not in familias:
     familia = familia_base
-marca = ui.CTkFont(family="DM Serif Display" if "DM Serif Display" in familias else "Georgia", size=39)
+marca = ui.CTkFont(family=familia_base, size=23, weight="bold")
 corpo = ui.CTkFont(family=familia, size=15)
-leitura = ui.CTkFont(family=familia, size=21)
+leitura = ui.CTkFont(family=familia, size=22)
 rotulo = ui.CTkFont(family=familia, size=14, weight="bold")
 miuda = ui.CTkFont(family=familia, size=12)
 app.grid_columnconfigure(0, weight=1)
-app.grid_rowconfigure(6, weight=1)
+app.grid_rowconfigure(3, weight=1)
+transcricao_aberta = False
+ferramentas_abertas = False
+ajustes_abertos = False
 
 memoria = Memoria()
 projetos = {p.nome: p for p in memoria.projetos()}
@@ -76,24 +75,92 @@ def linha(parent):
 
 
 def botao_suave(parent, nome, comando, largura):
-    return ui.CTkButton(parent, text=nome, command=comando, width=largura, height=32,
-                        corner_radius=9, fg_color=suave, text_color=tinta, hover_color=hover, font=rotulo)
+    return ui.CTkButton(parent, text=nome, command=comando, width=largura, height=29,
+                        corner_radius=7, fg_color=suave, text_color=texto, hover_color=hover, font=miuda)
+
+
+def redimensionar():
+    """Adapta à área solicitada pelos painéis, inclusive no dimensionamento do Windows."""
+    app.update_idletasks()
+    # A geometria do CTk é expressa em unidades lógicas. O Tk mede os widgets em pixels.
+    escala = app.winfo_fpixels("1i") / 96 if sys.platform == "win32" else 1
+    if app.winfo_width() > 1:
+        geometria = app.geometry().split("+")[0].split("-")[0]
+        largura = int(geometria.split("x")[0])
+        escala = app.winfo_width() / max(1, largura)
+    else:
+        largura = 614
+    altura = round(app.winfo_reqheight() / escala)
+    maximo = max(200, round(app.winfo_screenheight() / escala) - 80)
+    app.geometry(f"{largura}x{min(maximo, altura)}")
 
 
 def alternar():
-    if ajustes.winfo_ismapped():
-        ajustes.grid_remove()
-    else:
+    global ajustes_abertos
+    ajustes_abertos = not ajustes_abertos
+    if ajustes_abertos:
         ajustes.grid()
+    else:
+        ajustes.grid_remove()
+    redimensionar()
+
+
+def alternar_ferramentas():
+    global ferramentas_abertas, ajustes_abertos
+    ferramentas_abertas = not ferramentas_abertas
+    if ferramentas_abertas:
+        bandeja.grid()
+    else:
+        ajustes_abertos = False
+        bandeja.grid_remove()
+        ajustes.grid_remove()
+    ferramentas_btn.configure(fg_color=suave if ferramentas_abertas else "transparent")
+    redimensionar()
+
+
+def alternar_transcricao():
+    global transcricao_aberta
+    transcricao_aberta = not transcricao_aberta
+    if transcricao_aberta:
+        painel.grid()
+        falas.see("end")
+    else:
+        painel.grid_remove()
+    app.grid_rowconfigure(3, weight=0 if transcricao_aberta else 1)
+    app.grid_rowconfigure(6, weight=1 if transcricao_aberta else 0)
+    transcricao_btn.configure(text="Recolher transcrição  ⌃" if transcricao_aberta else "Transcrição  ⌄")
+    redimensionar()
+
+
+def simbolo(cor):
+    img = Image.new("RGBA", (96, 96))
+    desenho = ImageDraw.Draw(img)
+    for x, altura in zip((11, 31, 51, 71), (28, 58, 80, 41)):
+        y = (96 - altura) // 2
+        desenho.rounded_rectangle((x, y, x+11, y+altura), radius=6, fill=cor)
+    return img
 
 
 topo = linha(app)
-topo.grid(row=0, column=0, sticky="ew", padx=21, pady=(12, 5))
-ui.CTkLabel(topo, text="Deixa", font=marca, text_color=tinta).pack(side="left")
-botao_suave(topo, "Aparência", alternar, 82).pack(side="right")
+topo.grid(row=0, column=0, sticky="ew", padx=15, pady=(9, 5))
+ondas = ui.CTkImage(light_image=simbolo(acento[0]), dark_image=simbolo(acento[1]), size=(21, 21))
+ui.CTkLabel(topo, text="Deixa", image=ondas, compound="left", padx=4,
+            font=marca, text_color=texto).pack(side="left")
+ui.CTkFrame(topo, width=1, height=19, fg_color=borda).pack(side="left", padx=9)
+ferramentas_btn = botao_suave(topo, "Ferramentas", alternar_ferramentas, 81)
+ferramentas_btn.configure(fg_color="transparent", text_color=muted)
+ferramentas_btn.pack(side="right", padx=(5, 0))
+estado_audio = ui.CTkLabel(topo, text="Iniciando", font=miuda, text_color=muted)
+estado_audio.pack(side="right")
+ponto = ui.CTkFrame(topo, width=6, height=6, corner_radius=3, fg_color=muted)
+ponto.pack(side="right", padx=(0, 5))
 
-ajustes = ui.CTkFrame(app, fg_color=card, corner_radius=12)
-ajustes.grid(row=1, column=0, sticky="ew", padx=18, pady=(0, 6))
+bandeja = ui.CTkFrame(app, fg_color=suave, corner_radius=10)
+bandeja.grid(row=1, column=0, sticky="ew", padx=12, pady=(0, 5))
+barra = linha(bandeja)
+barra.pack(fill="x", padx=5, pady=(4, 0))
+ajustes = ui.CTkFrame(app, fg_color=card, corner_radius=9)
+ajustes.grid(row=2, column=0, sticky="ew", padx=12, pady=(0, 4))
 
 
 def tema(valor):
@@ -103,7 +170,9 @@ def tema(valor):
     guardar()
 
 
-temas = ui.CTkSegmentedButton(ajustes, values=["Claro", "Escuro"], command=tema)
+temas = ui.CTkSegmentedButton(ajustes, values=["Claro", "Escuro"], command=tema,
+                              fg_color=fundo, unselected_color=suave, selected_color=borda, text_color=texto,
+                              selected_hover_color=hover, unselected_hover_color=hover)
 temas.pack(side="left", padx=8, pady=8)
 temas.set("Claro" if ui.get_appearance_mode() == "Light" else "Escuro")
 
@@ -115,9 +184,10 @@ def fonte(valor):
     guardar()
 
 
-opcoes = [f for f in dict.fromkeys([familia, "DM Sans", "Inter", "Segoe UI", "Georgia", "Cascadia Code"])
+opcoes = [f for f in dict.fromkeys([familia, "DM Sans", "DM Serif Display", "Inter", "Segoe UI", "Georgia", "Cascadia Code"])
           if f in familias] or [familia]
-menu = ui.CTkOptionMenu(ajustes, values=opcoes, command=fonte, width=127)
+menu = ui.CTkOptionMenu(ajustes, values=opcoes, command=fonte, width=127, fg_color=suave,
+                        button_color=suave, button_hover_color=hover, text_color=texto)
 menu.pack(side="left", padx=4)
 ui.CTkLabel(ajustes, text="Opacidade", font=miuda).pack(side="left", padx=4)
 
@@ -127,15 +197,14 @@ def opacidade(valor):
     app.attributes("-alpha", float(valor))
 
 
-slider = ui.CTkSlider(ajustes, from_=0.72, to=1, width=80, command=opacidade)
+slider = ui.CTkSlider(ajustes, from_=0.72, to=1, width=80, command=opacidade,
+                      progress_color=acento, button_color=acento, button_hover_color=HOVER_ACENTO)
 slider.pack(side="left", fill="x", expand=True, padx=8)
 alpha = config.get("alpha", 0.97)
 slider.set(alpha)
 slider.bind("<ButtonRelease-1>", lambda e: guardar(), add="+")
 ajustes.grid_remove()
 
-barra = linha(app)
-barra.grid(row=2, column=0, sticky="ew", padx=20, pady=(1, 4))
 
 
 def agendar(acao, dados=None):
@@ -170,14 +239,14 @@ def criar_projeto():
     trocar_projeto(novo.nome)
 
 
-ui.CTkLabel(barra, text="Projeto", font=miuda, text_color=muted).pack(side="left", padx=(0, 6))
-seletor = ui.CTkOptionMenu(barra, values=list(projetos), command=trocar_projeto, width=169,
-                           fg_color=card, button_color=suave, button_hover_color=hover, text_color=texto,
-                           font=rotulo, dynamic_resizing=False)
+seletor = ui.CTkOptionMenu(topo, values=list(projetos), command=trocar_projeto, width=169,
+                           fg_color=fundo, button_color=fundo, button_hover_color=hover, text_color=muted,
+                           font=corpo, dynamic_resizing=False)
 seletor.set(projeto.nome)
 seletor.pack(side="left")
 novo_btn = botao_suave(barra, "+ Projeto", criar_projeto, 74)
-novo_btn.pack(side="left", padx=5)
+novo_btn.pack(side="left", padx=2)
+botao_suave(barra, "Aparência", alternar, 69).pack(side="left", padx=2)
 
 
 def abrir_web():
@@ -191,8 +260,8 @@ def abrir_web():
     ferramentas_ui.abrir_web(app, usar)
 
 
-web_btn = botao_suave(barra, "Web", abrir_web, 48)
-web_btn.pack(side="right")
+web_btn = botao_suave(barra, "Web", abrir_web, 42)
+web_btn.pack(side="left")
 def revisar_pausa(ao_salvar=None):
     def salvo():
         revisao_pausada.clear()
@@ -209,29 +278,96 @@ def abrir_memoria():
 
 
 memo_btn = botao_suave(barra, "Memória", abrir_memoria, 72)
-memo_btn.pack(side="right", padx=3)
+memo_btn.pack(side="left", padx=1)
 docs_btn = botao_suave(barra, "Arquivos", lambda: ferramentas_ui.abrir_arquivos(app, projeto), 72)
-docs_btn.pack(side="right")
+docs_btn.pack(side="left")
 
-faixa = linha(app)
-faixa.grid(row=3, column=0, sticky="ew", padx=21, pady=(2, 8))
-status = ui.CTkLabel(faixa, text="Preparando transcrição…", font=miuda, text_color=muted,
-                     anchor="w", justify="left", wraplength=375)
-status.pack(side="left", fill="x", expand=True)
-sessao_btn = botao_suave(faixa, "Encerrar reunião", lambda: agendar("encerrar" if sessao_ativa else "iniciar"), 114)
-sessao_btn.pack(side="right")
+status = ui.CTkLabel(bandeja, text="Preparando transcrição…", font=miuda, text_color=muted,
+                     anchor="w", justify="left", wraplength=480)
+status.pack(fill="x", padx=10, pady=(0, 2))
+sessao_btn = botao_suave(barra, "Encerrar reunião", lambda: agendar("encerrar" if sessao_ativa else "iniciar"), 105)
+sessao_btn.pack(side="right", padx=1)
+bandeja.grid_remove()
 
-sugestao = ui.CTkFrame(app, fg_color=card, corner_radius=18)
-sugestao.grid(row=4, column=0, sticky="ew", padx=17)
-cabecalho = linha(sugestao)
-cabecalho.pack(fill="x", padx=16, pady=(9, 0))
-ui.CTkLabel(cabecalho, text="Sugestão de fala", font=rotulo, text_color=tinta).pack(side="left")
-andamento = ui.CTkLabel(cabecalho, text="", font=miuda, text_color=muted)
-andamento.pack(side="right")
-resposta = ui.CTkTextbox(sugestao, height=117, corner_radius=12, fg_color="transparent", text_color=texto,
-                         font=leitura, wrap="word", state="disabled", border_spacing=5, spacing2=4)
-resposta.pack(fill="x", padx=10, pady=(0, 3))
+
+def mostrar_status(valor):
+    status.configure(text=valor)
+    if not sessao_ativa:
+        legenda, cor = "Pausado", muted
+    elif valor.startswith("Ouvindo"):
+        legenda, cor = "Ouvindo", acento
+    elif valor.startswith("Falha"):
+        legenda, cor = "Falha no áudio", muted
+        if not ferramentas_abertas:
+            alternar_ferramentas()
+    elif "perda" in valor.lower() or "atras" in valor.lower():
+        legenda, cor = "Áudio instável", muted
+    else:
+        legenda, cor = "Preparando", muted
+    estado_audio.configure(text=legenda)
+    ponto.configure(fg_color=cor)
+
+
+sugestao = ui.CTkFrame(app, fg_color=card, border_width=1, border_color=borda, corner_radius=15)
+sugestao.grid(row=3, column=0, sticky="nsew", padx=12, pady=(0, 6))
+sugestao.grid_columnconfigure(0, weight=1)
+sugestao.grid_rowconfigure(2, weight=1)
+rotulo_contexto = ui.CTkLabel(sugestao, text="Conversa", font=miuda, text_color=muted, height=17, anchor="w")
+rotulo_contexto.grid(row=0, column=0, sticky="ew", padx=15, pady=(10, 0))
+contexto_exibido = ui.CTkLabel(sugestao, text="Aguardando a primeira fala…", text_color=texto, font=corpo,
+                               justify="left", anchor="w", wraplength=465, height=24)
+contexto_exibido.grid(row=1, column=0, sticky="ew", padx=15, pady=(0, 9))
+bloco_fala = linha(sugestao)
+bloco_fala.grid(row=2, column=0, sticky="nsew", padx=15, pady=(0, 10))
+traco = ui.CTkFrame(bloco_fala, width=3, height=1, corner_radius=1, fg_color=acento)
+traco.pack(side="left", fill="y", pady=3, padx=(0, 9))
+resposta = ui.CTkTextbox(bloco_fala, height=72, corner_radius=0, fg_color="transparent", text_color=texto,
+                         font=leitura, wrap="word", state="disabled", border_spacing=0, spacing2=3)
+resposta.pack(side="left", fill="both", expand=True)
+bloco_fala.grid_remove()
 barra_fontes = linha(sugestao)
+
+
+def mostrar_contexto(rotulo, trecho):
+    rotulo_contexto.configure(text=rotulo)
+    resumo = " ".join(trecho.split())
+    if len(resumo) > 225:
+        resumo = resumo[:120].rstrip() + " … " + resumo[-90:].lstrip()
+    contexto_exibido.configure(text=resumo)
+
+
+def turno_alvo(historico):
+    # Um "ok" ou "oi" isolado não substitui a pergunta que acabou de chegar.
+    ultimo = None
+    for linha in reversed(historico):
+        origem, _, conteudo = linha.partition(":")
+        if origem != "Chamada" or not conteudo.strip():
+            continue
+        conteudo = conteudo.strip()
+        if ultimo is None:
+            ultimo = (origem, conteudo)
+        if conteudo.lower().strip(" .,!?:") not in {"ok", "tá", "tá bom", "uhum", "aham", "oi", "certo"}:
+            return origem, conteudo
+    if ultimo:
+        return ultimo
+    if historico:
+        origem, _, conteudo = historico[-1].partition(":")
+        return origem, conteudo.strip()
+    return "", ""
+
+
+def apresentar_alvo(pergunta, historico):
+    if pergunta:
+        mostrar_contexto("Sua pergunta" if pergunta.endswith("?") else "Seu pedido", pergunta)
+        return pergunta
+    origem, conteudo = turno_alvo(historico)
+    if conteudo:
+        if origem == "Chamada":
+            legenda = "Pergunta da chamada" if "?" in conteudo else "Última fala da chamada"
+        else:
+            legenda = "Sua última fala"
+        mostrar_contexto(legenda, conteudo)
+    return conteudo
 
 
 def mostrar_fontes(itens):
@@ -239,9 +375,9 @@ def mostrar_fontes(itens):
     for widget in barra_fontes.winfo_children():
         widget.destroy()
     if not itens:
-        barra_fontes.pack_forget()
+        barra_fontes.grid_remove()
         return
-    barra_fontes.pack(fill="x", padx=15, pady=(0, 8))
+    barra_fontes.grid(row=3, column=0, sticky="ew", padx=14, pady=(0, 9))
     ui.CTkLabel(barra_fontes, text="Fontes", font=miuda, text_color=muted).pack(side="left", padx=(0, 5))
     def abre(indice):
         ferramentas_ui.ver_fonte(app, itens[indice])
@@ -255,7 +391,9 @@ def mostrar_fontes(itens):
                 legenda = nome[:metade] + "…" + nome[-metade:]
             else:
                 legenda = nome
-            botao_suave(barra_fontes, f"{i+1}. {legenda}", lambda i=i: abre(i), 74).pack(side="left", padx=2)
+            link = botao_suave(barra_fontes, legenda, lambda i=i: abre(i), 60)
+            link.configure(text_color=acento, height=24)
+            link.pack(side="left", padx=2)
     else:
         nomes = [f"{i+1}. {item['titulo'][:50]}" for i, item in enumerate(itens)]
         opcoes = ui.CTkOptionMenu(barra_fontes, values=nomes, command=lambda nome: abre(nomes.index(nome)))
@@ -264,8 +402,9 @@ def mostrar_fontes(itens):
 
 
 base = linha(app)
-base.grid(row=5, column=0, sticky="ew", padx=19, pady=(9, 12))
-entrada = ui.CTkEntry(base, placeholder_text="Pergunte sobre a reunião ou o projeto…", font=corpo, height=40)
+base.grid(row=4, column=0, sticky="ew", padx=13, pady=(0, 1))
+entrada = ui.CTkEntry(base, placeholder_text="Pergunte sobre a reunião ou o projeto…", font=corpo, height=37,
+                      fg_color=suave, border_width=0, text_color=texto, placeholder_text_color=muted)
 entrada.pack(side="left", expand=True, fill="x", padx=(0, 7))
 
 
@@ -295,8 +434,10 @@ def pedir(pergunta, fontes):
     inicio = time.perf_counter()
     primeiro_texto = False
     andamento.configure(text="Preparando o contexto…")
+    bloco_fala.grid()
     escrever(resposta, "", limpar=True)
     mostrar_fontes([])
+    redimensionar()
     agendar("perguntar", (pergunta, fontes))
 
 
@@ -304,29 +445,37 @@ def perguntar(event=None, *, usar_campo=True):
     pedir(entrada.get().strip() if usar_campo else "", [])
 
 
-def consultar_com_fontes(alvo, pergunta, historico, web):
+def consultar_com_fontes(alvo, pergunta, historico, web, contexto):
     try:
-        locais = ferramentas_ui.fontes_locais(memoria, alvo, pergunta, historico)
+        locais = ferramentas_ui.fontes_locais(memoria, alvo, contexto, historico)
         consulta.consultar(pergunta, historico, motor.eventos, motor.encerrar, fontes=[*locais, *web])
     except Exception as erro:
         motor.eventos.put(("erro_resposta", f"Erro ao preparar a sugestão: {erro}"))
 
 
-botao = ui.CTkButton(base, text="Sugerir fala", command=perguntar, fg_color=menta, text_color=sobre,
-                     hover_color=("#357152", "#A2D79F"), font=rotulo, height=40, width=109, corner_radius=10)
+botao = ui.CTkButton(base, text="Sugerir fala", command=perguntar, fg_color=acento, text_color=sobre,
+                     hover_color=HOVER_ACENTO, font=rotulo, height=37, width=109, corner_radius=10)
 botao.pack(side="right")
 entrada.bind("<Return>", perguntar)
-painel = ui.CTkFrame(app, fg_color=card, corner_radius=17)
-painel.grid(row=6, column=0, sticky="nsew", padx=17)
-ui.CTkLabel(painel, text="Transcrição", font=rotulo, text_color=tinta).pack(anchor="w", padx=16, pady=(10, 0))
-falas = ui.CTkTextbox(painel, fg_color="transparent", text_color=texto, font=corpo, wrap="word", state="disabled")
+rodape = linha(app)
+rodape.grid(row=5, column=0, sticky="ew", padx=14, pady=(2, 5))
+transcricao_btn = botao_suave(rodape, "Transcrição  ⌄", alternar_transcricao, 97)
+transcricao_btn.configure(fg_color="transparent", text_color=muted, height=24)
+transcricao_btn.pack(side="left")
+andamento = ui.CTkLabel(rodape, text="", font=miuda, text_color=muted, height=22)
+andamento.pack(side="right", padx=4)
+painel = ui.CTkFrame(app, fg_color=card, corner_radius=11)
+painel.grid(row=6, column=0, sticky="nsew", padx=12, pady=(0, 9))
+painel.grid_remove()
+ui.CTkLabel(painel, text="Transcrição", font=rotulo, text_color=texto).pack(anchor="w", padx=16, pady=(10, 0))
+falas = ui.CTkTextbox(painel, height=155, fg_color="transparent", text_color=texto, font=corpo, wrap="word", state="disabled")
 falas.pack(fill="both", expand=True, padx=10, pady=(0, 7))
 
 
 def cores_da_transcricao():
     escuro = ui.get_appearance_mode() == "Dark"
-    falas.tag_config("Microfone", foreground="#B1D5B5" if escuro else "#285D41", spacing1=7)
-    falas.tag_config("Chamada", foreground="#DFC3AF" if escuro else "#794D34", spacing1=7)
+    falas.tag_config("Microfone", foreground=muted[1 if escuro else 0], spacing1=7)
+    falas.tag_config("Chamada", foreground=acento[1 if escuro else 0], spacing1=7)
     falas.tag_config("mensagem", lmargin1=7, lmargin2=7, spacing3=6)
 
 
@@ -342,8 +491,8 @@ def adicionar_fala(turno):
 
 
 cores_da_transcricao()
-atalho = ui.CTkLabel(app, text="Enter envia a pergunta", font=miuda, text_color=muted)
-atalho.grid(row=7, column=0, sticky="w", padx=20, pady=(1, 4))
+atalho = ui.CTkLabel(bandeja, text="Enter envia a pergunta", font=miuda, height=18, text_color=muted)
+atalho.pack(anchor="w", padx=10, pady=(0, 4))
 
 
 def limpar_reuniao():
@@ -355,6 +504,9 @@ def limpar_reuniao():
     entrada.delete(0, "end")
     andamento.configure(text="")
     mostrar_fontes([])
+    bloco_fala.grid_remove()
+    mostrar_contexto("Conversa", "Aguardando a primeira fala…" if sessao_ativa else "Reunião encerrada")
+    redimensionar()
 
 
 def apos_barreira():
@@ -367,8 +519,10 @@ def apos_barreira():
     anterior = projeto
     if acao == "perguntar":
         pergunta, fontes = dados
+        contexto = apresentar_alvo(pergunta, historico)
+        redimensionar()
         if pergunta or historico or fontes:
-            threading.Thread(target=consultar_com_fontes, args=(projeto, pergunta, historico, fontes),
+            threading.Thread(target=consultar_com_fontes, args=(projeto, pergunta, historico, fontes, contexto),
                              daemon=True).start()
             return
         escrever(resposta, "Aguardando a primeira fala. Você também pode perguntar sobre o projeto.", limpar=True)
@@ -390,7 +544,7 @@ def apos_barreira():
             sessao_ativa = False
             revisao_pausada[:] = historico
             limpar_reuniao()
-            status.configure(text="Reunião encerrada · captura pausada")
+            mostrar_status("Reunião encerrada · captura pausada")
             revisar_pausa(ao_salvar=finalizar)
     else:
         if acao == "trocar":
@@ -408,7 +562,7 @@ def apos_barreira():
             revisao_pausada[:] = historico
         limpar_reuniao()
         motor.definir_pausa(not sessao_ativa)
-        status.configure(text=audio_status if sessao_ativa else "Reunião encerrada · captura pausada")
+        mostrar_status(audio_status if sessao_ativa else "Reunião encerrada · captura pausada")
         if historico and acao == "trocar":
             ferramentas_ui.abrir_memoria(app, memoria, anterior, historico)
         elif historico and acao == "encerrar":
@@ -449,10 +603,13 @@ def atualizar():
         if tipo == "fala" and sessao_ativa:
             motor.historico.append(valor)
             adicionar_fala(valor)
+            if not ocupado and not bloco_fala.winfo_ismapped():
+                apresentar_alvo("", motor.historico)
+                redimensionar()
         elif tipo == "status":
             audio_status = valor
             if sessao_ativa:
-                status.configure(text=valor)
+                mostrar_status(valor)
         elif tipo == "atalho_status":
             atalho.configure(text=valor)
         elif tipo == "atalho" and not ocupado and sessao_ativa:
@@ -468,6 +625,7 @@ def atualizar():
                 andamento.configure(text=f"Primeiras palavras em {segundos} s")
         elif tipo == "fontes_resposta":
             mostrar_fontes(valor)
+            redimensionar()
         elif tipo == "resposta_fim":
             ocupado = False
             controles()
@@ -516,6 +674,7 @@ threading.Thread(target=motor.acompanhar, daemon=True).start()
 threading.Thread(target=consulta.aquecer, daemon=True).start()
 if sys.platform == "win32":
     threading.Thread(target=ouvir_atalho, daemon=True).start()
+app.after(20, redimensionar)
 atualizar()
 aparecer()
 app.mainloop()
