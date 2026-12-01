@@ -4,3 +4,4 @@ PyAudioWPatch
 numpy
 scipy
 requests
+webrtcvad-wheels>=2.0.14,<3
