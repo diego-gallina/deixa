@@ -20,11 +20,11 @@ class TesteSegmentacao(unittest.TestCase):
         self.s = Segmentador(lambda quadro, taxa: quadro != SILENCIO)
 
     def test_pausa_interna_e_inicio_preservados(self):
-        primeira = SILENCIO * 26 + VOZ * 30 + SILENCIO * 10 + VOZ * 8
+        primeira = SILENCIO * 26 + VOZ * 30 + SILENCIO * 25 + VOZ * 8
         self.assertEqual(list(self.s.receber(primeira[:167])), [])
         self.assertEqual(list(self.s.receber(primeira[167:])), [])
-        self.assertEqual(list(self.s.receber(SILENCIO * 22)),
-                         [SILENCIO * 12 + VOZ * 30 + SILENCIO * 10 + VOZ * 8 + SILENCIO * 22])
+        self.assertEqual(list(self.s.receber(SILENCIO * 35)),
+                         [SILENCIO * 12 + VOZ * 30 + SILENCIO * 25 + VOZ * 8 + SILENCIO * 35])
 
     def test_descarta_silencio_e_impulso(self):
         self.assertEqual(list(self.s.receber(SILENCIO * 300 + VOZ + SILENCIO * 40)), [])

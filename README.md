@@ -30,7 +30,7 @@ Reproduza pelo fone uma gravação com a frase “A apresentação é quinta às
 
 ## Como a resposta é preparada
 
-O WebRTC VAD identifica voz em quadros de 20 ms. O Deixa preserva o início da fala, aproveita pausas e limita a duração de um trecho contínuo a 15 segundos. O Whisper Small roda em INT8 na CPU, com busca de três alternativas. O Ollama pode usar a GPU para o Qwen enquanto a captura continua. O botão inclui a transcrição pendente dos dois canais antes de iniciar a resposta.
+O WebRTC VAD identifica voz em quadros de 20 ms. O Deixa preserva o início da fala, aguarda 700 ms de pausa para preservar o contexto da frase e limita a duração de um trecho contínuo a 15 segundos. O Whisper Small roda em INT8 na CPU, com busca de três alternativas. O Ollama pode usar a GPU para o Qwen enquanto a captura continua. O botão inclui a transcrição pendente dos dois canais antes de iniciar a resposta.
 
 O Qwen é pré-carregado na abertura. O painel mede o tempo do pedido até as primeiras palavras visíveis. A sugestão usa português falado, em uma ou duas frases, e o modelo recebe instruções para respeitar correções e diferenciar prazos confirmados de estimativas.
 

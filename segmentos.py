@@ -2,6 +2,7 @@
 from collections import deque
 
 AMOSTRAS_POR_QUADRO = 320
+QUADROS_DE_PAUSA = 35  # 700 ms
 
 
 class Segmentador:
@@ -38,9 +39,7 @@ class Segmentador:
             self.quadros.append(quadro)
             self.voz += int(fala)
             self.silencio = 0 if fala else self.silencio + 1
-            # Uma pausa menor já serve depois de 8 s. Aos 15 s, libera o trecho.
-            pausa = 10 if len(self.quadros) >= 400 else 22
-            if self.silencio >= pausa or len(self.quadros) >= 750:
+            if self.silencio >= QUADROS_DE_PAUSA or len(self.quadros) >= 750:
                 trecho = self.fechar()
                 if trecho:
                     yield trecho

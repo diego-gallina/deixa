@@ -4,7 +4,7 @@ import threading
 import time
 from contextlib import ExitStack
 
-from segmentos import Segmentador
+from segmentos import QUADROS_DE_PAUSA, Segmentador
 
 
 class CanalCaptura:
@@ -59,7 +59,7 @@ def _separar(canal, origens):
             instante = item[2] if item[0] == "audio" else time.monotonic()
             # Alguns drivers deixam de entregar quadros quando a saída fica muda.
             for nome, ultimo in sorted(ultima.items(), key=lambda par: par[1]):
-                if item[0] == "contexto" or instante - ultimo > 0.55:
+                if item[0] == "contexto" or instante - ultimo > QUADROS_DE_PAUSA * 0.020:
                     enviar(nome, cortes[nome].fechar())
                     del ultima[nome]
             if item[0] == "contexto":
